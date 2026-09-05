@@ -3,8 +3,10 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
-    ports:
-      - "5173:5173"
+    networks:
+      web-public:
+        aliases:
+          - fotomatchpro
     volumes:
       - fotomatch_data:/app/data
       - fotomatch_uploads:/app/uploads
@@ -17,3 +19,7 @@ services:
 volumes:
   fotomatch_data:
   fotomatch_uploads:
+
+networks:
+  web-public:
+    external: true
