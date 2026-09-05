@@ -1,0 +1,7 @@
+data
+uploads
+dist
+release
+.env
+*.zip
+.git
