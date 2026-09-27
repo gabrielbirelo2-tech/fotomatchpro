@@ -8,13 +8,26 @@ function clean(s,max){return String(s||'').normalize('NFD').replace(/[\u0300-\u0
 function pixKey(value){
   const key=String(value||'').trim();
   if(!key) return '';
-  if(/^[+-]?\d[\d\s().-]{7,}\d$/.test(key)){ // telefone
-    let d=key.replace(/\D/g,'');
+  const digits=key.replace(/\D/g,'');
+  const formatted=/[\s().-]/.test(key);
+  if(formatted&&/^[+()\d\s.-]+$/.test(key)&&digits.length>=10&&digits.length<=13){
+    let d=digits;
     if(d.length===10||d.length===11) d='55'+d;
     if(d.length===12||d.length===13) return '+'+d;
     return key;
   }
-  return key; // e-mail, CPF/CNPJ, aleatória — seguem como estão
+  if(/^\d{11}$/.test(digits)){
+    if(validarCPF(digits)) return digits; // CPF válido fica como está
+    if(!formatted) return '+55'+digits;   // celular sem máscara
+  }
+  return key; // e-mail, CNPJ, chave aleatória
+}
+function validarCPF(cpf){
+  if(/^([\d])\1{10}$/.test(cpf))return false;
+  let soma=0;for(let i=0;i<9;i++)soma+=Number(cpf[i])*(10-i);
+  let d1=(soma*10)%11;if(d1===10)d1=0;if(d1!==Number(cpf[9]))return false;
+  soma=0;for(let i=0;i<10;i++)soma+=Number(cpf[i])*(11-i);
+  let d2=(soma*10)%11;if(d2===10)d2=0;return d2===Number(cpf[10]);
 }
 export function pixPayload({key,name,city,amount,txid='***'}) {
   const normalized=pixKey(key);

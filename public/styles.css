@@ -324,3 +324,19 @@ body.scrolled .to-top{opacity:1;pointer-events:auto;transform:none}
   .actions .btn{min-height:44px}
   input,select,textarea{font-size:16px}
 }
+/* ==== Toolbar da galeria colapsável (mobile) ==== */
+.toolbar-toggle{display:none;width:100%;align-items:center;justify-content:space-between;background:rgba(46,98,244,.14);border:1px solid rgba(101,183,255,.35);color:#cfe4ff;font-weight:800;font-size:14.5px;padding:13px 16px;border-radius:13px;cursor:pointer}
+.toolbar-toggle i{font-style:normal;opacity:.8}
+@media(max-width:900px){
+  .toolbar-toggle{display:flex}
+  .gallery-toolbar{gap:0}
+  .gallery-toolbar .toolbar-body{display:grid;gap:10px;width:100%}
+  .gallery-toolbar.collapsed .toolbar-body{display:none}
+  .gallery-toolbar.collapsed{padding:10px}
+}
+/* ==== Lightbox mobile: zoom controlado ==== */
+@media(pointer:coarse){
+  .lb-zoomwrap{touch-action:pan-y}
+  .lb-stage img[data-img]{touch-action:pan-y pinch-zoom}
+  .lb-zoomwrap.zoomed{touch-action:none}
+}

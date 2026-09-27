@@ -16,6 +16,8 @@ export const cfg={
   recoveryBaseUrl:env('RECOVERY_BASE_URL','http://127.0.0.1:5173/#/reset'),
   recoveryWebhookUrl:env('RECOVERY_WEBHOOK_URL',''),
   recoveryWebhookToken:env('RECOVERY_WEBHOOK_TOKEN',''),
+  recoveryGmailUser:env('RECOVERY_GMAIL_USER',''),
+  recoveryGmailPass:env('RECOVERY_GMAIL_APP_PASSWORD',''),
   recoveryRequired:env('RECOVERY_REQUIRED',env('NODE_ENV','development')==='production'?'true':'false')==='true',
   pixWebhookSecret:env('PIX_WEBHOOK_SECRET',''),
   trustProxy:env('TRUST_PROXY','false')==='true',
