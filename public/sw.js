@@ -1,4 +1,4 @@
-const CACHE='birelo-sports-v2-8-0';
+const CACHE='birelo-sports-v2-8-7';
 const CORE=['/','/styles.css','/js/app.js','/js/api.js','/js/components.js','/js/cv.js','/js/admin.js','/js/gallery.js','/js/public-pages.js','/assets/logo.png','/assets/favicon-64.png','/assets/icon-192.png','/assets/icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
