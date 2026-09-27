@@ -3,8 +3,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
 
-const root=path.resolve(new URL('..',import.meta.url).pathname), tmp=await fs.mkdtemp(path.join(os.tmpdir(),'fotomatch-test-')), port=5287, base=`http://127.0.0.1:${port}`;
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url))), tmp=await fs.mkdtemp(path.join(os.tmpdir(),'fotomatch-test-')), port=5287, base=`http://127.0.0.1:${port}`;
 const child=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,PORT:String(port),APP_URL:base,NODE_ENV:'test',DATA_DIR:path.join(tmp,'data'),UPLOAD_DIR:path.join(tmp,'uploads'),APP_SECRET:'test-secret',PIX_WEBHOOK_SECRET:'pix-test-secret'},stdio:['ignore','pipe','pipe']});
 let stderr='';child.stderr.on('data',d=>stderr+=d);let cookie='';
 async function req(url,{method='GET',body,auth=true,headers={}}={}){const h={...headers};if(auth&&cookie)h.Cookie=cookie;if(body!==undefined)h['Content-Type']='application/json';const r=await fetch(base+url,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});const set=r.headers.get('set-cookie');if(set&&auth)cookie=set.split(';')[0];const ct=r.headers.get('content-type')||'';const data=ct.includes('application/json')?await r.json():await r.text();return{status:r.status,data,headers:r.headers}}
