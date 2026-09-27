@@ -11,13 +11,19 @@ export async function renderAdmin(meta,{onLogout,onTheme}={}){
   app.innerHTML=`<div class="shell"><aside class="sidebar"><div class="side-brand"><div class="brand-mark"><img src="/assets/logo.png" alt="Birelo Sports"></div><div><strong>Birelo Sports</strong><small>Painel do fotógrafo</small></div></div><nav class="nav" id="admin-nav">
   ${nav('dashboard')}${nav('events')}${nav('orders')}${nav('clients')}<div class="nav-sep">Catálogo esportivo</div>${nav('teams')}${nav('players')}${nav('championships')}<div class="nav-sep">Negócio</div>${nav('reports')}${nav('coupons')}${nav('storage')}${nav('notifications')}${nav('audit')}<div class="nav-sep">Sistema</div>${nav('settings')}${['proprietario','administrador'].includes(u.role)?nav('users'):''}
   </nav><div class="side-bottom"><div class="user-chip"><strong>${esc(u.name)}</strong><small>${esc(roleName(u.role))}</small></div><button class="btn btn-ghost" id="logout-btn">↪ <span class="nav-label">Sair</span></button></div></aside>
-  <main class="main"><header class="topbar"><div class="top-search"><input id="global-search" placeholder="Pesquisar evento, pedido ou cliente..." /></div><button class="btn btn-icon" id="theme-btn" title="Alternar tema">◐</button><button class="btn btn-icon" id="notify-btn" title="Notificações">🔔<i id="notify-dot" class="badge-dot hidden"></i></button><button class="btn btn-primary" id="new-event-top">＋ Novo evento</button></header><div class="content" id="admin-content"></div></main></div>`;
+  <main class="main"><header class="topbar"><button class="btn btn-icon menu-btn" id="menu-btn" title="Menu">☰</button><div class="top-search"><input id="global-search" placeholder="Pesquisar evento, pedido ou cliente..." /></div><button class="btn btn-icon" id="theme-btn" title="Alternar tema">◐</button><button class="btn btn-icon" id="notify-btn" title="Notificações">🔔<i id="notify-dot" class="badge-dot hidden"></i></button><button class="btn btn-primary" id="new-event-top"><span class="new-label">Novo evento</span><span class="new-plus">＋</span></button></header><div class="content" id="admin-content"></div></main><div class="sidebar-overlay" id="sidebar-overlay"></div></div>`;
   $('#admin-nav').onclick=e=>{const b=e.target.closest('[data-page]');if(!b)return;A.page=b.dataset.page;A.eventId=null;renderPage();markNav()};
   $('#logout-btn').onclick=async()=>{await post('/api/auth/logout',{});onLogout?.()};
   $('#theme-btn').onclick=()=>onTheme?.(); $('#new-event-top').onclick=()=>openCreateEvent();
   $('#notify-btn').onclick=()=>{A.page='notifications';A.eventId=null;renderPage();markNav()};
   $('#global-search').addEventListener('input',debounce(e=>globalSearch(e.target.value),300));
-  await pollNotifications(); setInterval(()=>pollNotifications(true),15000); markNav(); await renderPage();
+  await pollNotifications(); setInterval(()=>pollNotifications(true),15000); markNav();
+  const menuBtn=$('#menu-btn'),overlay=$('#sidebar-overlay');
+  const toggleMenu=force=>{const open=force!==undefined?force:!document.body.classList.contains('menu-open');document.body.classList.toggle('menu-open',open)};
+  if(menuBtn)menuBtn.onclick=()=>toggleMenu();
+  if(overlay)overlay.onclick=()=>toggleMenu(false);
+  $$('#admin-nav [data-page]').forEach(b=>b.addEventListener('click',()=>toggleMenu(false)));
+  $('#logout-btn')?.addEventListener('click',()=>toggleMenu(false)); await renderPage();
 }
 function nav(key){return `<button data-page="${key}" class="${A.page===key?'active':''}"><span>${icons[key]}</span><span class="nav-label">${labels[key]}</span></button>`}
 function markNav(){$$('#admin-nav [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===A.page))}

@@ -1,9 +1,9 @@
 {
-  "name": "fotomatch-pro",
-  "version": "2.3.0",
+  "name": "birelo-sports",
+  "version": "2.7.0",
   "private": true,
   "type": "module",
-  "description": "FotoMatch Pro - plataforma full-stack para fotografia esportiva",
+  "description": "Birelo Sports - plataforma full-stack para fotografia esportiva",
   "engines": {
     "node": ">=22.5.0"
   },

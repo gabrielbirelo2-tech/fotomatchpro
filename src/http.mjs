@@ -15,5 +15,5 @@ export function staticFile(res,root,pathname,req){
   const ext=path.extname(file).toLowerCase(); const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
   const b=fs.readFileSync(file); const etag=`W/"${crypto.createHash('sha1').update(b).digest('hex').slice(0,16)}"`;
   if(req&&req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag});return res.end()}
-  res.writeHead(200,{'Content-Type':types[ext]||'application/octet-stream','Content-Length':b.length,'ETag':etag,'Cache-Control':ext==='.html'?'no-cache':'public, max-age=300'});res.end(b);
+  res.writeHead(200,{'Content-Type':types[ext]||'application/octet-stream','Content-Length':b.length,'ETag':etag,'Cache-Control':'no-cache'});res.end(b);
 }
