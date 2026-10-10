@@ -340,3 +340,13 @@ body.scrolled .to-top{opacity:1;pointer-events:auto;transform:none}
   .lb-stage img[data-img]{touch-action:pan-y pinch-zoom}
   .lb-zoomwrap.zoomed{touch-action:none}
 }
+
+/* Venda estilo Fotto */
+.chip-row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px}
+.chip-row::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:8px 15px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:750;font-size:13px;cursor:pointer;white-space:nowrap;transition:.15s}
+.chip.active{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(46,98,244,.35)}
+.gallery-card .buy-now{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(46,98,244,.92);color:#fff;font-size:15px;cursor:pointer;display:grid;place-items:center;line-height:1;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+.gallery-card.selected .buy-now{display:none}
+.wa-float{position:fixed;right:14px;bottom:92px;z-index:79;width:52px;height:52px;border-radius:50%;background:#25d366;color:#04310f;font-size:24px;display:grid;place-items:center;box-shadow:0 8px 30px rgba(0,0,0,.45);text-decoration:none;font-weight:900}
+@media(max-width:640px){.wa-float{bottom:98px;right:10px;width:47px;height:47px;font-size:20px}.gallery-card .buy-now{width:30px;height:30px;font-size:13px;right:6px;top:6px}.chip-row{gap:6px}.chip{padding:7px 12px;font-size:12px}}
