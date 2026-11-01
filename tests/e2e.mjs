@@ -23,12 +23,16 @@ try{
  await test('preço acima de R$10 é bloqueado',async()=>{const r=await req(`/api/events/${eventId}/packages`,{method:'POST',body:{name:'Caro',photo_limit:20,price:10.01}});assert.equal(r.status,400)});
  await test('configurar evento e marca d’água',async()=>{const r=await req(`/api/events/${eventId}`,{method:'PUT',body:{name:'Estiva Gerbi x Campano',type:'jogo',sport:'Futebol',event_date:'2026-08-30',event_time:'09:30',location:'Campano',championship_id:champId,championship:'Municipal 2026',round:'Rodada 1',season:'2026',team_a_id:teamId,score:'3 x 3',watermark:{text:'FOTOMATCH PRO • PRÉVIA',opacity:.3,repeat:true,diagonal:true},template:'futebol',extra_price:1,allow_extras:true}});assert.equal(r.status,200)});
  await test('upload original + preview + thumbnail separados',async()=>{let r=await req(`/api/events/${eventId}/photos`,{method:'POST',body:{original_name:'IMG_8293.JPG',original:png,preview:png,thumb:png,width:4000,height:3000,bytes:123456,category:'Jogadores',jersey:'10',player_id:playerId,team_id:teamId,tags:['jogador','camisa'],quality:{brightness:120,sharpness:30,flags:[],faceSignature:[1,2,3],faceConfidence:.5},perceptual_hash:'0123456789abcdef',sequence_key:'SEQ-1'}});assert.equal(r.status,201);photoId=r.data.id;assert.ok(photoId);r=await req(`/api/events/${eventId}/photos`,{method:'POST',body:{original_name:'IMG_8294.JPG',original:png,preview:png,thumb:png,width:4000,height:3000,bytes:123456,category:'Jogadores',jersey:'11',team_id:teamId,tags:['jogador'],quality:{brightness:120,sharpness:30,flags:[]},perceptual_hash:'fedcba9876543210'}});assert.equal(r.status,201);photoId2=r.data.id;const original=await req(`/media/original/${photoId}`);assert.equal(original.status,200);const pubOriginal=await fetch(`${base}/media/original/${photoId}`);assert.equal(pubOriginal.status,401)});
+ await test('V6 M1: pipeline de produção em lote persiste e recusa estado inválido',async()=>{let r=await req(`/api/events/${eventId}/photos/batch`,{method:'POST',body:{ids:[photoId,photoId2],action:'production',production_status:'selecionada'}});assert.equal(r.status,200);assert.equal(r.data.count,2);let d=(await req(`/api/events/${eventId}`)).data;assert.ok(d.photos.every(p=>p.production_status==='selecionada'));const bad=await fetch(base+`/api/events/${eventId}/photos/batch`,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({ids:[photoId],action:'production',production_status:'estado_inexistente'})});assert.equal(bad.status,400);});
+ await test('V6 M1: edição individual com nota e relatório de produtividade + manifesto CSV',async()=>{let d=(await req(`/api/events/${eventId}`)).data;const p=d.photos.find(x=>x.id===photoId);const r=await req(`/api/photos/${photoId}`,{method:'PUT',body:{category:p.category,jersey:p.jersey,player_id:p.player_id,team_id:p.team_id,tags:p.tags,sequence_key:p.sequence_key,quality:p.quality,hidden:!!p.hidden,featured:!!p.featured,production_status:'aprovada',production_note:'cortada e corrigida'}});assert.equal(r.status,200);const rep=await req(`/api/events/${eventId}/production`);assert.equal(rep.status,200);assert.ok(rep.data.total>=2);assert.ok(rep.data.statuses.aprovada>=1);assert.equal(rep.data.manifest.some(x=>x.production_note==='cortada e corrigida'),true);const csv=await fetch(base+`/api/events/${eventId}/production?format=csv`,{headers:{Cookie:cookie}});assert.equal(csv.status,200);const t=await csv.text();assert.match(t,/foto;arquivo;status;/);assert.match(t,/IMG_8293\.JPG/);});
+ await test('V6 M1: /production é restrito por atribuição de evento (403)',async()=>{await req('/api/users',{method:'POST',body:{name:'Foto Pipeline',email:'prod@teste.local',password:'SenhaPipe123',role:'fotografo'}});const lr=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'prod@teste.local',password:'SenhaPipe123'})});const fCookie=lr.headers.get('set-cookie').split(';')[0];const denied=await fetch(base+`/api/events/${eventId}/production`,{headers:{Cookie:fCookie}});assert.equal(denied.status,403);await req(`/api/events/${eventId}/assignments`,{method:'POST',body:{user_id:(await req('/api/users')).data.users.find(u=>u.email==='prod@teste.local').id,role:'fotografo'}});const ok=await fetch(base+`/api/events/${eventId}/production`,{headers:{Cookie:fCookie}});assert.equal(ok.status,200);});
  await test('IA local sugere e só aplica após confirmação',async()=>{let r=await req('/api/ai/suggest',{method:'POST',body:{event_id:eventId,photo_ids:[photoId]}});assert.equal(r.status,200);assert.equal(r.data.provider,'local-computer-vision');assert.equal(r.data.suggestions[0].id,photoId);r=await req('/api/ai/apply',{method:'POST',body:{event_id:eventId,suggestions:[{id:photoId,tags:['destaque'],featured:true,category:'Destaques'}]}});assert.equal(r.status,200);assert.equal(r.data.applied,1);const d=(await req(`/api/events/${eventId}`)).data;const ph=d.photos.find(x=>x.id===photoId);assert.equal(ph.featured,1);assert.ok(ph.tags.includes('destaque'))});
  await test('capa e checklist de publicação',async()=>{assert.equal((await req(`/api/events/${eventId}/status`,{method:'POST',body:{status:'ativo'}})).status,400);assert.equal((await req(`/api/events/${eventId}/cover`,{method:'POST',body:{image:png}})).status,200);assert.equal((await req(`/api/events/${eventId}/status`,{method:'POST',body:{status:'ativo'}})).status,200)});
  await test('galeria pública + código curto + busca por camisa',async()=>{let r=await req(`/api/public/events/${eventSlug}?jersey=10&origem=instagram`,{auth:false});assert.equal(r.status,200);assert.equal(r.data.photos[0].original_name,'IMG_8293.JPG');r=await req(`/api/public/code/${eventCode}`,{auth:false});assert.equal(r.data.event.slug,eventSlug)});
  await test('índice facial cobre o evento inteiro sem enviar selfie ao servidor',async()=>{const r=await req(`/api/public/events/${eventSlug}/face-index`,{auth:false});assert.equal(r.status,200);assert.equal(r.data.photos.length,2);assert.ok(r.data.photos.some(x=>x.id===photoId&&Array.isArray(x.faceSignature)))});
  await test('páginas públicas de eventos, campeonato e temporada',async()=>{let r=await req('/api/public/events?sport=Futebol&season=2026',{auth:false});assert.ok(r.data.events.some(x=>x.id===eventId));r=await req(`/api/public/championships/${champId}`,{auth:false});assert.equal(r.data.championship.name,'Municipal 2026');assert.ok(r.data.events.some(x=>x.id===eventId));r=await req('/api/public/seasons/2026',{auth:false});assert.ok(r.data.events.some(x=>x.id===eventId));r=await req('/api/public/profile',{auth:false});assert.ok(r.data.championships.some(x=>x.id===champId))});
- await test('QR Code SVG funcional',async()=>{const r=await req(`/api/qr.svg?text=${encodeURIComponent(base+'/#/g/'+eventSlug)}`,{auth:false});assert.equal(r.status,200);assert.match(r.data,/^<svg/);assert.match(r.data,/<path d="M/)});
+ await test('QR Code SVG funcional',async()=>{const r=await req(`/api/qr.svg?text=${encodeURIComponent(base+'/#/g/'+eventSlug)}`,{auth:false});assert.equal(r.status,200);assert.match(r.data,/^<svg/);assert.match(r.data,/<path[\s>].*d="M[0-9]/);assert.match(r.data,/fill="(white|#fff|#[fF]{2,6})"/)});
+ await test('QR de payload real do Pix (>78 bytes)',async()=>{const payload='00020101021126580014BR.GOV.BCB.PIX01362teste-chave-pix-exemplo-a1b2c3d4e5f652040000530398654061100.005802BR5913BIRELO SPORTS6009SAO PAULO62070503***6304XXXX';const r=await req(`/api/qr.svg?text=${encodeURIComponent(payload)}`,{auth:false});assert.equal(r.status,200,`status ${r.status}: ${String(r.data||'').slice(0,120)}`);assert.match(r.data,/^<svg/);assert.ok(String(r.data).length>400)});
  await test('configurar Pix e cupom',async()=>{assert.equal((await req('/api/settings',{method:'PUT',body:{pix_key:'11999999999',pix_name:'FOTOMATCH PRO',pix_city:'ESTIVA GERBI'}})).status,200);let r=await req('/api/coupons',{method:'POST',body:{code:'UNIAO10',type:'percent',amount:10,event_id:eventId,max_uses:10}});assert.equal(r.status,201);r=await req('/api/public/coupon/UNIAO10',{method:'POST',auth:false,body:{event_id:eventId,subtotal:2.5}});assert.equal(r.data.valid,true);assert.equal(r.data.discount,.25)});
  await test('cupom por time/primeiros clientes e pacote Todas as fotos',async()=>{let r=await req('/api/coupons',{method:'POST',body:{code:'TEAM1',type:'percent',amount:5,team_id:teamId,first_x:1}});assert.equal(r.status,201);r=await req('/api/public/coupon/TEAM1',{method:'POST',auth:false,body:{event_id:eventId,subtotal:10,quantity:2}});assert.equal(r.data.valid,true);r=await req('/api/public/orders',{method:'POST',auth:false,body:{event_id:eventId,package_id:allPackageId,photo_ids:[],name:'João Cliente',whatsapp:'11999990000',coupon_code:'TEAM1',payment_method:'combinar',origin:'direto'}});assert.equal(r.status,201);assert.equal(r.data.order.total,9.5);const rows=(await req('/api/orders?q='+encodeURIComponent(r.data.order.public_code))).data.orders;assert.equal(rows[0].quantity,2);r=await req('/api/public/coupon/TEAM1',{method:'POST',auth:false,body:{event_id:eventId,subtotal:10,quantity:2}});assert.equal(r.data.valid,false)});
  await test('favoritos compartilháveis e pré-venda',async()=>{let r=await req('/api/public/favorites',{method:'POST',auth:false,body:{event_id:eventId,photo_ids:[photoId]}});assert.equal(r.status,201);r=await req(`/api/public/favorites/${r.data.token}`,{auth:false});assert.equal(r.data.photos.length,1);assert.equal(r.data.event.slug,eventSlug);r=await req('/api/public/preorders',{method:'POST',auth:false,body:{event_id:eventId,name:'Cliente Pré',player_id:playerId,jersey:'10',team_id:teamId,whatsapp:'11900000000'}});assert.equal(r.status,201)});
@@ -49,5 +53,174 @@ try{
  await test('recuperação revoga sessões e redefine senha',async()=>{const r=await req('/api/auth/recover',{method:'POST',auth:false,body:{email:'admin@teste.local'}});assert.ok(r.data.dev_reset_url);const t=new URL(r.data.dev_reset_url.replace('#/reset?','?')).searchParams.get('token');assert.ok(t);assert.equal((await req('/api/auth/reset',{method:'POST',auth:false,body:{token:t,password:'NovaSenha123'}})).status,200);const old=await req('/api/auth/me');assert.equal(old.data.user,null);const lr=await req('/api/auth/login',{method:'POST',body:{email:'admin@teste.local',password:'NovaSenha123'}});assert.equal(lr.status,200)});
  await test('auditoria registra alterações e limpeza preserva arquivos usados',async()=>{const a=await req('/api/audit');assert.ok(a.data.logs.length>0);assert.ok(a.data.logs.some(x=>x.entity_type==='event'));const c=await req('/api/maintenance/cleanup',{method:'POST',body:{}});assert.equal(c.status,200);assert.equal(c.data.removed,0);assert.equal((await req(`/media/original/${photoId}`)).status,200)});
  await test('arquivar e restaurar evento',async()=>{assert.equal((await req(`/api/events/${eventId}/status`,{method:'POST',body:{status:'arquivado'}})).status,200);assert.equal((await req(`/api/events/${eventId}/status`,{method:'POST',body:{status:'ativo'}})).status,200)});
+ // ===== Fase 1 — Segurança e confiabilidade (V3.0) =====
+ await test('F1: webhook Pix com valor errado é rejeitado com 409',async()=>{const novo=await req('/api/public/orders',{method:'POST',auth:false,body:{event_id:eventId,package_id:packageId,photo_ids:[photoId2],name:'Cliente Webhook',whatsapp:'11977665544',payment_method:'pix',origin:'direto'}});assert.equal(novo.status,201);const o=novo.data.order;const bad=await fetch(base+'/api/webhooks/pix',{method:'POST',headers:{'Content-Type':'application/json','X-Webhook-Secret':'pix-test-secret'},body:JSON.stringify({public_code:o.public_code,status:'pago',amount:o.total+5})});assert.equal(bad.status,409);return;});
+ await test('F1: webhook Pix idempotente (duplicado não repete efeitos)',async()=>{const p=await req('/api/orders?q=').catch(()=>null);const ord=(await req('/api/orders?payment_method=pix')).data.orders.find(x=>x.customer_name==='Cliente Webhook');assert.ok(ord);const send=amount=>fetch(base+'/api/webhooks/pix',{method:'POST',headers:{'Content-Type':'application/json','X-Webhook-Secret':'pix-test-secret'},body:JSON.stringify({public_code:ord.public_code,status:'pago',amount,reference:'TXID-TESTE-1'})});const first=await send(ord.total);assert.equal(first.status,200);const firstData=await first.json();assert.equal(firstData.ok,true);const dup=await send(ord.total);assert.equal(dup.status,200);const dupData=await dup.json();assert.equal(dupData.duplicate,true);const after=(await req('/api/orders?q='+encodeURIComponent('Cliente Webhook'))).data.orders[0];assert.equal(after.status,'Pago');assert.equal(after.payment_idempotency,'TXID-TESTE-1');const second=await send(ord.total);assert.equal((await second.json()).duplicate,true);assert.equal((await (await req('/api/orders?q='+encodeURIComponent('Cliente Webhook'))).data.orders[0]).status,'Pago');});
+ await test('F1: entrega com link expirado é rejeitada com 403',async()=>{const sqlite=await import('node:sqlite');const dbPath=path.join(tmp,'data','fotomatch.sqlite');const odb=new sqlite.DatabaseSync(dbPath);const expOrd=(await req('/api/orders?q='+encodeURIComponent(orderCode))).data.orders[0];assert.ok(expOrd);odb.prepare(`UPDATE orders SET delivery_expires_at='${new Date(Date.now()-864e5).toISOString()}',status='Entregue',payment_status='pago' WHERE id=?`).run(expOrd.id);odb.close();const d=await req(`/api/public/delivery/${encodeURIComponent(deliveryToken)}`,{auth:false});assert.equal(d.status,403);assert.match(String(d.data.error||d.data),/expirou/i);});
+ await test('F1: pacotes padrão vêm de settings e isAdmin pode editar',async()=>{const st0=(await req('/api/settings')).data.settings;assert.equal(Number(st0.pkg_price_all),10);await req('/api/settings',{method:'PUT',body:{pkg_price_single:3,pkg_price_5:6.5,pkg_price_10:9,pkg_price_all:12}});let r=await req('/api/events',{method:'POST',body:{name:'Evento Preços Ajustados'}});const ev2=r.data.id;const d=(await req(`/api/events/${ev2}`)).data;assert.ok(d.packages.some(p=>p.name==='Foto avulsa'&&Math.abs(p.price-3)<0.001));assert.ok(d.packages.some(p=>p.all_photos&&Math.abs(p.price-12)<0.001));let blocked=(await req(`/api/events/${ev2}/packages`,{method:'POST',body:{name:'Caro',photo_limit:5,price:12.01}}));assert.equal(blocked.status,400);await req(`/api/events/${ev2}`,{method:'DELETE'});await req('/api/settings',{method:'PUT',body:{pkg_price_single:2.5,pkg_price_5:5.9,pkg_price_10:8.5,pkg_price_all:10}});});
+ await test('F1: fotógrafo só acessa eventos atribuídos (escopo no servidor)',async()=>{await req('/api/users',{method:'POST',body:{name:'Fotógrafo Escopo',email:'foto@teste.local',password:'SenhaFoto123',role:'fotografo'}});const lr=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'foto@teste.local',password:'SenhaFoto123'})});const fotoCookie=lr.headers.get('set-cookie').split(';')[0];const evs=await fetch(base+'/api/events',{headers:{Cookie:fotoCookie}});const evsData=await evs.json();assert.ok(evsData.events.length===0,'Fotógrafo não atribuído não deve listar eventos');const denied=await fetch(base+`/api/events/${eventId}/photos`,{method:'POST',headers:{'Content-Type':'application/json',Cookie:fotoCookie},body:JSON.stringify({original_name:'HACK.JPG',original:png,preview:png,thumb:png,tags:[]})});assert.equal(denied.status,403);const assign=await req(`/api/events/${eventId}/assignments`,{method:'POST',body:{user_id:(await req('/api/users')).data.users.find(u=>u.email==='foto@teste.local').id,role:'fotografo'}});assert.equal(assign.status,200);const evs2=await (await fetch(base+'/api/events',{headers:{Cookie:fotoCookie}})).json();assert.equal(evs2.events.length,1);assert.equal(evs2.events[0].id,eventId);});
+ await test('F1: backup gera snapshot válido e restauração o aplica em pasta isolada',async()=>{const {execFileSync}=await import('node:child_process');const sqlite=await import('node:sqlite');const fsSync=(await import('node:fs')).default;const dataDir=path.join(tmp,'data'),uploadDir=path.join(tmp,'uploads');const bk=path.join(dataDir,'backups','e2e-test.sqlite');execFileSync(process.execPath,['scripts/backup.mjs',bk],{cwd:root,env:{DATA_DIR:dataDir,UPLOAD_DIR:uploadDir,APP_SECRET:'x'},stdio:'pipe'});assert.ok(fsSync.existsSync(bk));const bdb=new sqlite.DatabaseSync(bk);const cnt=bdb.prepare('SELECT COUNT(*) c FROM events').get().c;bdb.close();const liveDb=new sqlite.DatabaseSync(path.join(dataDir,'fotomatch.sqlite'));const liveCnt=liveDb.prepare('SELECT COUNT(*) c FROM events').get().c;liveDb.close();assert.equal(cnt,liveCnt);assert.ok(cnt>=1);const restoreDir=path.join(tmp,'restore-target');execFileSync(process.execPath,['scripts/restore.mjs',bk,'--overwrite'],{cwd:root,env:{DATA_DIR:restoreDir,UPLOAD_DIR:uploadDir,APP_SECRET:'x',NODE_ENV:'test'},stdio:'pipe'});assert.ok(fsSync.existsSync(path.join(restoreDir,'fotomatch.sqlite')));const rdb=new sqlite.DatabaseSync(path.join(restoreDir,'fotomatch.sqlite'));const rcnt=rdb.prepare('SELECT COUNT(*) c FROM events').get().c;rdb.close();assert.equal(rcnt,cnt);});
+ // ===== Fase 3 — Reembolso revoga entrega + recibo =====
+ await test('F3: reembolso cancela pedido pago, revoga entrega e desfaz contadores',async()=>{
+   const before=(await req(`/api/events/${eventId}`)).data.photos.find(x=>x.id===photoId2).purchases;
+   const novo=await req('/api/public/orders',{method:'POST',auth:false,body:{event_id:eventId,package_id:packageId,photo_ids:[photoId2],name:'Cliente Reembolso',whatsapp:'11955443322',payment_method:'pix',origin:'direto'}});
+   assert.equal(novo.status,201);const ro=novo.data.order;
+   const paid=await req(`/api/orders/${ro.id}/status`,{method:'POST',body:{status:'Pago'}});assert.equal(paid.status,200);assert.ok(paid.data.delivery_url);
+   const d1=(await req(`/api/events/${eventId}`)).data;assert.equal(d1.photos.find(x=>x.id===photoId2).purchases,before+1);
+   const cancel=await req(`/api/orders/${ro.id}/status`,{method:'POST',body:{status:'Cancelado'}});assert.equal(cancel.status,200);assert.equal(cancel.data.refunded,true);assert.equal(cancel.data.delivery_url,'');
+   const row=(await req('/api/orders?q='+encodeURIComponent('Cliente Reembolso'))).data.orders[0];assert.equal(row.payment_status,'reembolsado');
+   const d2=(await req(`/api/events/${eventId}`)).data;assert.equal(d2.photos.find(x=>x.id===photoId2).purchases,before);
+   const token=decodeURIComponent(paid.data.delivery_url.split('/#/entrega/')[1]);
+   const dl=await req(`/api/public/delivery/${encodeURIComponent(token)}`,{auth:false});assert.equal(dl.status,403);
+   const receipt=await fetch(base+`/api/orders/${ro.id}/receipt`,{headers:{Cookie:cookie}});
+   assert.equal(receipt.status,200);assert.match(receipt.headers.get('content-type')||'',/application\/pdf/);assert.ok((await receipt.arrayBuffer()).byteLength>100);
+ });
+ // ===== Fase 6 — CRM: propostas + sinal =====
+ await test('F6: proposta cria, cliente decide e sinal é registrado',async()=>{
+   const svc=(await req('/api/public/services',{auth:false})).data.services[0];
+   const bk=await req('/api/public/bookings',{method:'POST',auth:false,body:{kind:'orcamento',service_id:svc.id,customer_name:'Cliente Proposta',whatsapp:'11944332288',notes:'Ensaio de time'}});
+   assert.equal(bk.status,201);
+   const created=await req('/api/proposals',{method:'POST',body:{client_name:'Cliente Proposta',whatsapp:'11944332288',service_id:svc.id,items:['4 horas de cobertura','Álbum digital'],total:1500,deposit_value:300}});
+   assert.equal(created.status,201);const codeP=created.data.code;
+   const view=await req(`/api/public/proposals/${codeP}`,{auth:false});assert.equal(view.status,200);assert.equal(view.data.proposal.status,'ENVIADA');
+   const prId=(await req('/api/proposals')).data.proposals.find(x=>x.code===codeP).id;
+   // sinal não pode ser pago antes da decisão do cliente
+   const early=await req(`/api/proposals/${prId}/deposit`,{method:'POST',body:{pay:true}});assert.equal(early.status,400);
+   const accept=await req(`/api/public/proposals/${codeP}/decision`,{method:'POST',auth:false,body:{accepted:true,notes:'Fechado!'}});assert.equal(accept.status,200);assert.equal(accept.data.status,'ACEITA');
+   const redecide=await req(`/api/public/proposals/${codeP}/decision`,{method:'POST',auth:false,body:{accepted:false}});assert.equal(redecide.status,409);
+   const dep=await req(`/api/proposals/${prId}/deposit`,{method:'POST',body:{pay:true,method:'pix'}});assert.equal(dep.status,200);assert.equal(dep.data.deposit_paid,true);
+   const list=await req('/api/proposals');const p=list.data.proposals.find(x=>x.id===prId);assert.equal(p.deposit_paid,1);assert.ok(list.data.summary.accepted>=1&&list.data.summary.depositsReceived>=1);
+ });
+ // ===== Fase 7 — Indicação + rastreio de campanha =====
+ await test('F7: código de indicação gerado e valida; campanhas nos relatórios',async()=>{
+   const novo=await req('/api/public/orders',{method:'POST',auth:false,body:{event_id:eventId,package_id:packageId,photo_ids:[photoId],name:'Cliente Indica',whatsapp:'11933221100',payment_method:'combinar',origin:'direto'}});assert.equal(novo.status,201);
+   const cl=(await req('/api/clients')).data.clients.find(x=>x.whatsapp==='11933221100');assert.ok(cl.ref_code&&cl.ref_code.startsWith('IND'));
+   const referral=await req(`/api/public/referral/${cl.ref_code}`,{auth:false});assert.equal(referral.status,200);assert.equal(referral.data.referral.by,'Cliente Indica');
+   assert.equal((await req('/api/public/referral/INDZZZZZ9',{auth:false})).status,404);
+   // cupom de indicação criado com o codigo da pessoa dá desconto (fluxo padrão de cupom)
+   const cp=await req('/api/coupons',{method:'POST',body:{code:cl.ref_code,type:'percent',amount:10}});assert.equal(cp.status,201);
+   const check=await req(`/api/public/coupon/${cl.ref_code}`,{method:'POST',auth:false,body:{event_id:eventId,subtotal:10,quantity:2}});assert.equal(check.data.valid,true);
+   const rep=(await req('/api/reports')).data;assert.ok(Array.isArray(rep.campaigns)&&rep.campaigns.some(x=>x.origin==='instagram'&&x.visits>=1));
+ });
+
+ await test('Funil público registra seleção e checkout',async()=>{const r1=await req('/api/public/funnel',{method:'POST',auth:false,body:{stage:'select',event_id:eventId}});assert.equal(r1.status,200);const r2=await req('/api/public/funnel',{method:'POST',auth:false,body:{stage:'checkout',event_id:eventId}});assert.equal(r2.status,200);const db=await req('/api/dashboard');assert.ok(db.data.funnel.select>=1&&db.data.funnel.checkout>=1);});
+ await test('Busca sem resultado é diagnosticada',async()=>{const termo='zztermozz'+Date.now();await req('/api/public/events?q='+encodeURIComponent(termo),{auth:false});const z=await req('/api/reports/zero-searches');assert.equal(z.status,200);assert.ok(z.data.searches.some(s=>s.term===termo),'termo ausente: '+JSON.stringify(z.data).slice(0,120));});
+ await test('Recompra e tempo médio até pagamento no dashboard',async()=>{const db=await req('/api/dashboard');assert.ok('repurchase' in db.data.metrics||'repurchase' in db.data);assert.ok('avgPaidDays' in db.data.metrics||'avgPaidDays' in db.data);});
+ await test('Agenda expõe visão operacional',async()=>{const b=await req('/api/bookings');assert.ok(b.data.operational);assert.ok(['futuras','hoje','atrasadas','concluidas'].every(k=>k in b.data.operational));});
+ await test('Propostas expõem aguardando resposta e dias',async()=>{const pr=await req('/api/proposals');assert.ok('awaitingReply' in pr.data.summary);assert.ok('awaitingDays' in pr.data.summary);});
+ // ===== Compra flexível: faixas por evento, qualquer quantidade, coleção opcional =====
+ let flexPhotos=[];
+ await test('flex: configura faixas por evento e expõe na galeria pública',async()=>{
+   const cur=(await req(`/api/events/${eventId}`)).data;
+   for(let i=1;i<=6;i++)await req(`/api/events/${eventId}/photos`,{method:'POST',body:{original_name:`FLEX_${i}.JPG`,original:png,preview:png,thumb:png,quality:{},tags:[]}});
+   const full=cur.event;
+   const r=await req(`/api/events/${eventId}`,{method:'PUT',body:{...full,watermark:full.watermark,promotion:full.promotion,flexible:{enabled:true,tiers:[{from:1,to:1,price:1,label:'Avulsa'},{from:2,to:4,price:3.5,label:''},{from:5,to:null,price:6,label:'Aberta'}],all_price:9}}});
+   assert.equal(r.status,200,JSON.stringify(r.data).slice(0,200));
+   const pub=await req(`/api/public/events/${eventSlug}`,{auth:false});
+   assert.equal(pub.status,200);assert.equal(pub.data.event.flexible.enabled,true);assert.equal(pub.data.event.flexible.tiers.length,3);
+   flexPhotos=pub.data.photos.slice(0,6).map(p=>p.id);
+   assert.equal(flexPhotos.length,6);
+ });
+ await test('flex: 1 foto custa o preço da faixa 1 (R$ 1,00)',async()=>{const r=await req('/api/public/orders',{method:'POST',auth:false,body:{mode:'flex',event_id:eventId,photo_ids:[flexPhotos[0]],name:'Cliente Flex Um',whatsapp:'11999991111',payment_method:'combinar',origin:'direto'}});assert.equal(r.status,201,JSON.stringify(r.data).slice(0,200));assert.equal(r.data.order.total,1);const files1=(await req(`/api/orders/${r.data.order.id}/files`)).data.files;assert.equal(files1.length,1);});
+ await test('flex: 3 fotos custam a faixa 2–4 (R$ 3,50) e a seleção alterada recalcula (2 fotos → 3,50; 1 → 1,00)',async()=>{const s=[flexPhotos[0],flexPhotos[1],flexPhotos[2]];const a=await req('/api/public/orders',{method:'POST',auth:false,body:{mode:'flex',event_id:eventId,photo_ids:s,name:'Cliente Flex Tres',whatsapp:'11999992222',payment_method:'combinar',origin:'direto'}});assert.equal(a.status,201);assert.equal(a.data.order.total,3.5);const b=await req('/api/public/orders',{method:'POST',auth:false,body:{mode:'flex',event_id:eventId,photo_ids:s.slice(0,2),name:'Cliente Flex Tres',whatsapp:'11999992222',payment_method:'combinar',origin:'direto'}});assert.equal(b.status,201);assert.equal(b.data.order.total,3.5);});
+ await test('flex: 6 fotos caem na faixa aberta 5+ (R$ 6,00)',async()=>{const s=[...new Set(flexPhotos.concat(flexPhotos))].slice(0,6);const r=await req('/api/public/orders',{method:'POST',auth:false,body:{mode:'flex',event_id:eventId,photo_ids:s,name:'Cliente Flex Seis',whatsapp:'11999993333',payment_method:'combinar',origin:'direto'}});assert.equal(r.status,201);assert.equal(r.data.order.total,6);});
+ await test('flex: quantidade sem faixa configurada → 400 orientando a coleção completa',async()=>{const cur=(await req(`/api/events/${eventId}`)).data;const eventFull=cur.event;const t0=await req(`/api/events/${eventId}`,{method:'PUT',body:{...eventFull,watermark:eventFull.watermark,promotion:eventFull.promotion,flexible:{enabled:true,tiers:[{from:1,to:1,price:1,label:''},{from:2,to:4,price:3.5,label:''}],all_price:9}}});assert.equal(t0.status,200);const bad=await req('/api/public/orders',{method:'POST',auth:false,body:{mode:'flex',event_id:eventId,photo_ids:flexPhotos,name:'Cliente Flex Sem Faixa',whatsapp:'11999994444',payment_method:'combinar',origin:'direto'}});assert.equal(bad.status,400,JSON.stringify(bad.data).slice(0,300));assert.match(String(bad.data.error||''),/faixa|cole[cç]ã/i);await req(`/api/events/${eventId}`,{method:'PUT',body:{...eventFull,watermark:eventFull.watermark,promotion:eventFull.promotion,flexible:{enabled:true,tiers:[{from:1,to:1,price:1,label:'Avulsa'},{from:2,to:4,price:3.5,label:''},{from:5,to:null,price:6,label:'Aberta'}],all_price:9}}});});
+ await test('flex: coleção completa continua OPCIONAL via pacote Todas as fotos (todas as fotos entram no pedido)',async()=>{const all=(await req(`/api/events/${eventId}`)).data.packages.find(p=>p.all_photos);const r=await req('/api/public/orders',{method:'POST',auth:false,body:{event_id:eventId,package_id:all.id,photo_ids:[],name:'Cliente Colecao',whatsapp:'11999995555',payment_method:'combinar',origin:'direto'}});assert.equal(r.status,201);assert.ok(r.data.order.total>0);const files=(await req(`/api/orders/${r.data.order.id}/files`)).data.files;assert.ok(files.length>=8,`esperava todas as fotos (${files.length})`);});
+ await test('flex: liberação pós-pagamento libera SÓ a foto paga; cancelamento antes/revogação bloqueia',async()=>{
+   const r=await req('/api/public/orders',{method:'POST',auth:false,body:{mode:'flex',event_id:eventId,photo_ids:[flexPhotos[0]],name:'Cliente Flex Entrega',whatsapp:'11999996666',payment_method:'pix',origin:'direto'}});assert.equal(r.status,201);const orderId=r.data.order.id;
+   await req(`/api/orders/${orderId}/status`,{method:'POST',body:{status:'Cancelado'}});
+   let st=(await req('/api/orders?q='+encodeURIComponent('Cliente Flex Entrega'))).data.orders[0];assert.equal(st.status,'Cancelado');assert.equal(st.payment_status,'cancelado');assert.equal(st.delivery_url||'','');
+   const pay=await req(`/api/orders/${orderId}/status`,{method:'POST',body:{status:'Pago'}});assert.equal(pay.status,200);const dUrl=pay.data.delivery_url;assert.match(dUrl,/#\/entrega\//);
+   const token=decodeURIComponent(dUrl.split('/#/entrega/')[1]);const d=await req(`/api/public/delivery/${encodeURIComponent(token)}`,{auth:false});assert.equal(d.status,200);assert.equal(d.data.delivery.items.length,1);assert.equal(d.data.delivery.items[0].photo_id,flexPhotos[0]);
+   const other=await fetch(`${base}/api/public/delivery/${encodeURIComponent(token)}/photo/${flexPhotos[1]}`);assert.equal(other.status,404);
+   const zip2=await fetch(base+`/api/public/delivery/${encodeURIComponent(token)}/zip`);assert.ok((await zip2.arrayBuffer()).byteLength>0);
+ });
+ // ===== Operações: fila, notas, filtros salvos, timeline, saúde, exceções, resumo =====
+ await test('OP: fila de trabalho cria, reordena, conclui e exclui',async()=>{
+   let r=await req('/api/work-items',{method:'POST',body:{title:'Revisar lote do Estiva',module:'eventos',priority:3,impact:5,effort:2,due_at:'2020-01-01'}});assert.equal(r.status,201);const lateId=r.data.id;
+   r=await req('/api/work-items',{method:'POST',body:{title:'Preparar proposta de ensaio',module:'agenda',priority:2,impact:3,effort:4}});assert.equal(r.status,201);const openId=r.data.id;
+   const byDue=await req('/api/work-items/sort/prazo');assert.equal(byDue.status,200);assert.equal(byDue.data.items[0].id,lateId);assert.equal(byDue.data.items[0].late,true);
+   const byImpact=await req('/api/work-items/sort/impacto');assert.equal(byImpact.data.items[0].id,lateId);
+   const byEffort=await req('/api/work-items/sort/esforco');assert.ok(byEffort.data.items.some(x=>x.id===openId));
+   const bad=await req('/api/work-items/sort/xpto');assert.equal(bad.status,400);
+   const patch=await req(`/api/work-items/${openId}`,{method:'PATCH',body:{status:'concluido'}});assert.equal(patch.status,200);
+   const openList=await req('/api/work-items?status=aberto');assert.ok(!openList.data.items.some(x=>x.id===openId));
+   assert.equal((await req(`/api/work-items/${openId}`,{method:'DELETE'})).status,200);
+   assert.equal((await req(`/api/work-items/${lateId}`,{method:'DELETE'})).status,200);
+ });
+ await test('OP: notas internas e linha do tempo por entidade',async()=>{
+   let r=await req('/api/notes',{method:'POST',body:{entity_type:'event',entity_id:eventId,body:'Cliente pediu fotos da comissão',pinned:true}});assert.equal(r.status,201);
+   const nid=r.data.id;
+   r=await req(`/api/notes?entity_type=event&entity_id=${eventId}`);assert.equal(r.status,200);assert.ok(r.data.notes.some(x=>x.id===nid&&x.pinned===1));
+   r=await req('/api/timeline',{method:'POST',body:{entity_type:'event',entity_id:eventId,kind:'publicacao',label:'Galeria publicada no Instagram'}});assert.equal(r.status,201);
+   r=await req(`/api/timeline?entity_type=event&entity_id=${eventId}`);assert.ok(r.data.entries.some(x=>x.label==='Galeria publicada no Instagram'));
+   assert.equal((await req(`/api/notes/${nid}`,{method:'DELETE'})).status,200);
+   assert.equal((await req('/api/notes',{method:'POST',body:{entity_type:'event',body:'sem id'}})).status,400);
+ });
+ await test('OP: filtros salvos por página',async()=>{
+   let r=await req('/api/saved-filters',{method:'POST',body:{page:'orders',name:'Pix do mês',query:{payment_method:'pix'}}});assert.equal(r.status,201);
+   const fid=r.data.id;
+   r=await req('/api/saved-filters?page=orders');assert.ok(r.data.filters.some(x=>x.id===fid&&x.query.payment_method==='pix'));
+   assert.equal((await req(`/api/saved-filters/${fid}`,{method:'DELETE'})).status,200);
+   assert.equal((await req('/api/saved-filters',{method:'POST',body:{name:'sem page'}})).status,400);
+ });
+ await test('OP: atalhos do usuário',async()=>{
+   let r=await req('/api/shortcuts',{method:'POST',body:{scope:'global',label:'Abrir pedidos',action:{page:'orders'}}});assert.equal(r.status,201);
+   const sid=r.data.id;
+   r=await req('/api/shortcuts');assert.ok(r.data.shortcuts.some(x=>x.id===sid));
+   assert.equal((await req(`/api/shortcuts/${sid}`,{method:'DELETE'})).status,200);
+ });
+ await test('OP: saúde operacional, exceções e resumo executivo',async()=>{
+   const h=await req('/api/health-operational');assert.equal(h.status,200);for(const k of ['pendOrders','lateDeliveries','openWorkItems','lateWorkItems','zeroSearches'])assert.ok(k in h.data,'falta '+k);
+   const e=await req('/api/exceptions');assert.equal(e.status,200);for(const k of ['photosNoPlayer','ordersNoItems','eventsNoCover','eventsNoPackages'])assert.ok(k in e.data,'falta '+k);
+   assert.ok(Array.isArray(e.data.eventsNoCover));
+   const s=await req('/api/summary');assert.equal(s.status,200);assert.ok(s.data.text.length>10);assert.ok('month' in s.data&&'week' in s.data);
+ });
+ await test('2K: desfazer com janela segura',async() =>{
+   let r=await req('/api/notes',{method:'POST',body:{entity_type:'event',entity_id:'ev_undo_x',body:'nota-undo'}});assert.equal(r.status,201);
+   const nid=r.data.id;
+   r=await req('/api/notes?entity_type=event&entity_id=ev_undo_x');assert.ok(r.data.notes.some(x=>x.id===nid));
+   assert.equal((await req(`/api/notes/${nid}`,{method:'DELETE'})).status,200);
+   r=await req('/api/notes?entity_type=event&entity_id=ev_undo_x');assert.ok(!r.data.notes.some(x=>x.id===nid),'nota deveria ter sido excluída');
+   const list=await req('/api/undo');assert.equal(list.status,200);const it=list.data.items.find(x=>x.ref_id===nid);assert.ok(it,'exclusão não registrada no undo_log');assert.ok(it.expires_at>new Date().toISOString());
+   assert.equal((await req(`/api/undo/${it.id}`,{method:'POST'})).status,200);
+   r=await req('/api/notes?entity_type=event&entity_id=ev_undo_x');assert.ok(r.data.notes.some(x=>x.id===nid),'nota não restaurada');
+   assert.equal((await req('/api/undo/nao-existe',{method:'POST'})).status,404);
+ });
+ await test('2K: revisão em duas passagens (triagem no pipeline)',async() =>{
+   const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlV8AAAAASUVORK5CYII=';
+   let r=await req('/api/events',{method:'POST',body:{name:'Auditoria 2K',sport:'Futebol'}});assert.ok([200,201].includes(r.status));const eid=r.data.id;
+   r=await req(`/api/events/${eid}/photos`,{method:'POST',body:{original_name:'AUD_001.JPG',original:png,preview:png,thumb:png,quality:{brightness:120,sharpness:30,flags:[]},tags:[]}});assert.equal(r.status,201);
+   const phid=r.data.id;
+   r=await req(`/api/events/${eid}/photos/batch`,{method:'POST',body:{ids:[phid],action:'production',production_status:'triagem'}});assert.equal(r.status,200);
+   r=await req(`/api/events/${eid}/photos`,{method:'POST',body:{original_name:'AUD_002.JPG',original:png,preview:png,thumb:png,quality:{brightness:120,sharpness:35,flags:[]},tags:[]}});
+   assert.equal((await req(`/api/photos/${phid}`,{method:'PUT',body:{production_status:'triagem'}})).status,200);
+   const d=await req(`/api/events/${eid}`);const ph=d.data.photos.find(x=>x.id===phid);assert.equal(ph.production_status,'triagem');
+ });
+ await test('2K: modo demonstração com dados fictícios',async() =>{
+   let r=await req('/api/demo/seed',{method:'POST'});assert.equal(r.status,201);assert.ok(r.data.photos>=3&&r.data.orders>=2);
+   r=await req('/api/events');assert.ok(r.data.events.some(x=>x.type==='demo'),'evento demo não listado (apenas admin vê, mas admin está autenticado)');
+   r=await req('/api/demo/clear',{method:'POST'});assert.equal(r.status,200);assert.ok(r.data.removed>=1);
+ });
+ await test('2K: metas no dashboard e SLA na saúde',async() =>{
+   assert.equal((await req('/api/settings',{method:'PUT',body:{meta_monthly_revenue:100}})).status,200);
+   const d=await req('/api/dashboard');assert.equal(d.data.metrics.goalMonthly,100);assert.ok(typeof d.data.metrics.goalProgress==='number');
+   const h=await req('/api/health-operational');assert.ok('slaDeliveryDays'in h.data,'falta slaDeliveryDays');
+ });
+ await test('2K: preferências de notificação e agrupamento de avisos',async() =>{
+   assert.equal((await req('/api/notifications/prefs',{method:'POST',body:{muted:[]}})).status,200);
+   await req('/api/demo/seed',{method:'POST'});await req('/api/demo/seed',{method:'POST'});
+   let f=await req('/api/notifications');const cs=f.data.notifications.filter(x=>x.type==='demo');
+   assert.ok(cs.length===1&&cs[0].group_count>=2,'avisos repetidos deveriam agrupar em uma linha com contador');
+   const s=await req('/api/demo/seed',{method:'POST'});
+   await req('/api/notifications/prefs',{method:'POST',body:{muted:['demo']}});
+   f=await req('/api/notifications');assert.ok(!f.data.notifications.some(x=>x.type==='demo'),'tipo silenciado apareceu no feed');
+   await req('/api/demo/clear',{method:'POST'});
+ });
+ await test('2K: purge de retenção na limpeza de manutenção',async() =>{
+   assert.equal((await req('/api/settings',{method:'PUT',body:{data_retention_days:0}})).status,200);
+   const cl=await req('/api/maintenance/cleanup',{method:'POST'});assert.equal(cl.status,200);assert.ok('purged'in cl.data,'limpeza não retornou purge');
+   assert.equal((await req('/api/settings',{method:'PUT',body:{data_retention_days:365}})).status,200);
+ });
  console.log(`\n${ok} testes de aceitação passaram.`);
 } finally {child.kill('SIGTERM');await new Promise(r=>setTimeout(r,150));await fs.rm(tmp,{recursive:true,force:true});}

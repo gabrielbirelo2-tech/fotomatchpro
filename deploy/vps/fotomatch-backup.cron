@@ -1,0 +1,9 @@
+# FotoMatch Pro — backup diário às 03:10 (hora local do servidor)
+# Instalar com: sudo cp deploy/vps/fotomatch-backup.cron /etc/cron.d/fotomatch-backup
+# Diretório do app onde o cron deve rodar (ajuste se necessário):
+# APP_DIR=/opt/fotomatch (padrão do service)
+#
+# Format cron: min hora dia mes dia-semana usuario comando
+10 3 * * * root cd /opt/fotomatch && node scripts/backup.mjs /var/lib/fotomatch/data/backups/backup-$(date +\%Y\%m\%d).sqlite >> /var/log/fotomatch-backup.log 2>&1
+# Limpeza: mantém os 30 backups mais recentes
+20 3 * * * root ls -1t /var/lib/fotomatch/data/backups/backup-*.sqlite 2>/dev/null | tail -n +31 | xargs -r rm -f --

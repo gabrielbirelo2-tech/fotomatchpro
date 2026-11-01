@@ -1,0 +1,4 @@
+/api/*    /.netlify/functions/api    200
+/media/*  /.netlify/functions/api    200
+/cover/*  /.netlify/functions/api    200
+/*        /index.html                200

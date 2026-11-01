@@ -50,13 +50,36 @@ Dados locais: `data/fotomatch.sqlite`. Arquivos locais: `uploads/`.
 Execute `TESTAR.bat` ou:
 
 ```bash
-node scripts/check.mjs
-node tests/e2e.mjs
-node tests/ui-contract.mjs
-node scripts/build.mjs
+npm run check          # sintaxe de todos os .mjs/.js
+npm test               # E2E completo (43 testes)
+npm run test:contract  # contrato da UI (40 recursos)
+npm run test:ui        # smoke visual headless (requer Chromium/Edge)
+npm run test:services  # serviços/agenda visual (requer Chromium/Edge)
+npm run build          # gera release/
 ```
 
-O E2E usa banco/arquivos temporários e não altera seu banco principal. O teste de contrato verifica recursos e imports da interface. `tests/ui-smoke.mjs` pode ser executado em uma máquina com Chromium permitido a acessar localhost.
+No Windows, os testes visuais usem o Edge automaticamente via `CHROMIUM_PATH`, por exemplo:
+`CHROMIUM_PATH="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" npm run test:ui`
+
+O E2E usa banco/arquivos temporários e não altera seu banco principal. O teste de contrato verifica recursos e imports da interface.
+
+## Backup e restauração (v2.9)
+
+```bash
+node scripts/backup.mjs              # snapshot consistente (VACUUM INTO) em data/backups
+node scripts/backup.mjs D:/bk        # destino personalizado
+node scripts/restore.mjs data/backups/arquivo.sqlite   # restaura em DATA_DIR
+node scripts/restore.mjs bk.sqlite --overwrite         # sobrescreve banco existente (pede confirmacao)
+```
+
+Backup copia o banco (consistente mesmo com o servidor rodando) e a pasta de uploads. Mantém os últimos `BACKUP_KEEP` (padrão 7) conjuntos. Documentado em detalhe em `docs/PRODUCAO_V3.md`.
+
+## CRM e marketing (v2.9)
+
+- **Propostas** com itens, validade e **sinal (entrada)**: fluxo ENVIADA → ACEITA/RECUSADA → CONTRATADA, com decisão e consulta disponível pela API pública (endpoint `/api/public/proposals/<código>`); a tela dedicada do painel segue como pendência documentada.
+- **Indicação**: todo cliente recebe código `INDxxxxxx`; link `/#/g/<slug>?ind=INDxxxxxx` pré-aplica o cupom de indicação no checkout.
+- **Campanhas**: relatório de origem (instagram, whatsapp, direto, utm_source) com visitas, pedidos e vendas por canal.
+- **Reembolso**: cancelar pedido pago registra `reembolsado`, revoga o link de entrega e desfaz contadores; recibo em PDF em Pedidos → Recibo.
 
 ## Produção
 

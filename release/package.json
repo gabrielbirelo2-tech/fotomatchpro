@@ -1,6 +1,6 @@
 {
   "name": "birelo-sports",
-  "version": "2.9.1",
+  "version": "2.14.0",
   "private": true,
   "type": "module",
   "description": "Birelo Sports - plataforma full-stack para fotografia esportiva",
@@ -11,10 +11,21 @@
     "dev": "node server.mjs",
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
+    "build:netlify": "npm run build && node scripts/build-netlify.mjs",
     "test": "node tests/e2e.mjs",
     "check": "node scripts/check.mjs",
     "test:ui": "node tests/ui-smoke.mjs",
+    "test:services": "node tests/ui-services.mjs",
     "test:contract": "node tests/ui-contract.mjs",
-    "check:production": "node scripts/production-check.mjs"
+    "check:production": "node scripts/production-check.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "test:proposals": "node tests/ui-proposals.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.5"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
   }
 }

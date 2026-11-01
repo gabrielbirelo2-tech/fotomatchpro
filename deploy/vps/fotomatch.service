@@ -1,0 +1,31 @@
+# FotoMatch Pro — systemd unit
+# Instalar em /etc/systemd/system/fotomatch.service e depois:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now fotomatch
+# Ajuste WorkingDirectory se o projeto ficar em outro caminho.
+
+[Unit]
+Description=FotoMatch Pro (Birelo Sports) — servidor HTTP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/fotomatch
+# Configuração vem de /opt/fotomatch/.env (InsecureIgnoreEnvList: veja docs/DEPLOY_VPS_LINUX.md)
+EnvironmentFile=-/opt/fotomatch/.env
+# Falha rápida se a configuração de produção estiver incompleta (PRODUCTION_STRICT)
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+# Endurecimento básico
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/fotomatch
+
+[Install]
+WantedBy=multi-user.target

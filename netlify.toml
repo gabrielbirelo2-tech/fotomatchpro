@@ -1,0 +1,34 @@
+# FotoMatch Pro no Netlify — front estático no CDN + função proxy da API.
+# O backend Node (server.mjs + SQLite + uploads) roda em VPS/host próprio e a
+# variável API_ORIGIN aponta para ele (HTTPS). Veja docs/DEPLOY_NETLIFY.md.
+
+[build]
+  command = "npm install --no-audit --no-fund && npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Cabeçalhos de segurança e cache do CDN para o estático (as respostas da API
+# incluem os próprios headers de segurança do backend, via proxy).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# SPA (rotas com hash #/ não precisam de regra extra; fallback garante deep links)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

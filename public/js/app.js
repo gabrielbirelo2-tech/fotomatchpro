@@ -2,18 +2,25 @@ import {get,post} from './api.js';
 import {$,esc,toast,modal} from './components.js';
 import {renderAdmin} from './admin.js';
 import {renderGallery} from './gallery.js';
-import {renderLanding,renderEvents,renderChampionship,renderSeason,renderFavoriteShare,renderPlayer,renderTeam,renderOrder,renderDelivery,renderReset} from './public-pages.js';
+import {renderLanding,renderEvents,renderChampionship,renderSeason,renderFavoriteShare,renderPlayer,renderTeam,renderOrder,renderDelivery,renderReset,renderProposal} from './public-pages.js';
+import {renderServices,renderBooking,renderQuote} from './services.js';
 
 let meta=null;
 async function refreshMeta(){meta=await get('/api/meta');applyTheme();return meta}
 function applyTheme(){const t=localStorage.getItem('fm_theme')||meta?.settings?.theme||'dark';document.documentElement.dataset.theme=t}
 function toggleTheme(){const t=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=t;localStorage.setItem('fm_theme',t)}
 function routeParts(){const raw=(location.hash||'#/').slice(1),[path,query='']=raw.split('?');return{parts:path.split('/').filter(Boolean),query:new URLSearchParams(query)}}
-const brandMark=(cls='')=>`<div class="brand-mark ${cls}"><img src="/assets/logo.png" alt="Birelo Sports"></div>`;
+const brandMark=(cls='')=>`<div class="brand-mark ${cls}"><img src="/assets/logo-hd.png" alt="Birelo Sports"></div>`;
+const TITLES={eventos:'Eventos',servicos:'Serviços',agendar:'Agendar',orcamento:'Solicitar orçamento',login:'Entrar no painel',reset:'Recuperar acesso',pedido:'Meu pedido',entrega:'Minhas fotos',proposta:'Proposta comercial'};
+const setTitle=parts=>{document.title=[TITLES[parts[0]||''],'Birelo Sports'].filter(Boolean).join(' — ')};
 async function route(){
   try{if(!meta)await refreshMeta();const {parts,query}=routeParts(),kind=parts[0]||'';
+    setTitle(parts);
     if(kind==='g'&&parts[1])return await renderGallery(parts[1]);
     if(kind==='eventos')return await renderEvents(query);
+    if(kind==='servicos')return await renderServices();
+    if(kind==='agendar')return await renderBooking(query);
+    if(kind==='orcamento')return await renderQuote(query);
     if(kind==='campeonato'&&parts[1])return await renderChampionship(parts[1]);
     if(kind==='temporada'&&parts[1])return await renderSeason(parts[1]);
     if(kind==='favoritos'&&parts[1])return await renderFavoriteShare(parts[1]);
@@ -21,6 +28,7 @@ async function route(){
     if(kind==='t'&&parts[1])return await renderTeam(parts[1]);
     if(kind==='pedido'&&parts[1])return await renderOrder(parts[1],query);
     if(kind==='entrega'&&parts[1])return await renderDelivery(decodeURIComponent(parts[1]));
+    if(kind==='proposta'&&parts[1])return await renderProposal(decodeURIComponent(parts[1]));
     if(kind==='reset')return renderReset(query.get('token')||'');
     if(meta.needsBootstrap)return renderBootstrap();
     if(kind==='login'&&!meta.user)return renderLogin();
